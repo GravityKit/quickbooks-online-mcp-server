@@ -246,13 +246,38 @@ export class QuickbooksClient {
     return new Error(cause ? `${msg} (cause: ${cause})` : msg);
   }
 
-  private async startOAuthFlow(): Promise<void> {
+  /**
+   * Re-authorize from a terminal a person is watching (`npm run auth`). Unlike
+   * the server path, this is allowed in production: the callback comes in
+   * through the public HTTPS redirect (a tunnel to this machine's port 8000).
+   */
+  async reauthorize(): Promise<void> {
+    this.refreshToken = undefined;
+    this.accessToken = undefined;
+    this.accessTokenExpiry = undefined;
+    await this.startOAuthFlow(true);
+    if (!this.refreshToken || !this.realmId) {
+      throw new Error('Failed to obtain required tokens from OAuth flow');
+    }
+    await this.authenticate();
+  }
+
+  private async startOAuthFlow(interactive = false): Promise<void> {
     // The interactive flow below binds a localhost callback server, but Intuit
     // rejects localhost redirect URIs for production apps — so this can only
     // ever succeed in sandbox. Fail fast with guidance rather than opening a
     // doomed browser window on a production server.
-    if (this.environment === 'production') {
+    // The one exception is `npm run auth`, where a person is present and the
+    // callback arrives through the public HTTPS redirect.
+    if (this.environment === 'production' && !interactive) {
       throw this.reauthError();
+    }
+    const publicRedirect = (process.env.QUICKBOOKS_REDIRECT_URI || process.env.QUICKBOOKS_REDIRECTURI || '').trim();
+    if (this.environment === 'production' && !publicRedirect.startsWith('https://')) {
+      throw new Error(
+        'Production re-authorization needs a public HTTPS redirect: set QUICKBOOKS_REDIRECT_URI ' +
+        '(e.g. https://qb-auth.gravitykit.com/callback) and run the tunnel to localhost:8000.'
+      );
     }
 
     if (this.isAuthenticating) {
@@ -271,7 +296,7 @@ export class QuickbooksClient {
       clientId: this.clientId,
       clientSecret: this.clientSecret,
       environment: this.environment,
-      redirectUri: `http://localhost:${port}/callback`,
+      redirectUri: this.environment === 'production' ? publicRedirect : `http://localhost:${port}/callback`,
     });
 
     return new Promise((resolve, reject) => {

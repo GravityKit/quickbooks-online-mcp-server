@@ -27,8 +27,8 @@ async function main() {
   console.log('A browser window will open for you to authorize the application.\n');
 
   try {
-    // The authenticate method will trigger the OAuth flow if no tokens exist
-    await quickbooksClient.authenticate();
+    // Always run the browser flow: this script exists to replace a dead token.
+    await quickbooksClient.reauthorize();
 
     console.log('\n✓ Successfully authenticated with QuickBooks!');
     console.log('Tokens have been saved to your .env file.');
@@ -40,7 +40,8 @@ async function main() {
     console.error('\nPlease check:');
     console.error('1. QUICKBOOKS_CLIENT_ID is set correctly in .env');
     console.error('2. QUICKBOOKS_CLIENT_SECRET is set correctly in .env');
-    console.error('3. http://localhost:8000/callback is registered as a redirect URI in your Intuit app');
+    console.error('3. The redirect URI is registered in your Intuit app: http://localhost:8000/callback (sandbox),');
+    console.error('   or the public HTTPS one in QUICKBOOKS_REDIRECT_URI with its tunnel running (production)');
 
     process.exit(1);
   }
